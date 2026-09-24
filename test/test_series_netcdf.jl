@@ -82,6 +82,26 @@ function test_netcdf_timeseries()
     @test occursin("station01", output_str)
     @test occursin("Number of locations: 3", output_str)
     @test occursin("NetCDFTimeSeries", output_str)
+
+
+    # Test reading other data vars
+    fn = joinpath(@__DIR__, "..", "test_data", "test_track_series.nc")
+    vars = ["u10", "v10", "mslp"]
+
+    for var in vars
+        series_var = NetCDFTimeSeries(fn, var)
+        @test typeof(series_var) == NetCDFTimeSeries
+    end
+
+    # Test reading multiple files
+    fn_multi = [joinpath(@__DIR__, "..", "test_data", "gtsm_selection", "reanalysis_surge_hourly_2020_01_v3.nc"),
+                joinpath(@__DIR__, "..", "test_data", "gtsm_selection", "reanalysis_surge_hourly_2020_02_v3.nc"),
+                joinpath(@__DIR__, "..", "test_data", "gtsm_selection", "reanalysis_surge_hourly_2020_03_v3.nc")]
+
+    series_multi = NetCDFTimeSeries(fn_multi, "surge", aggdim="time")
+    @test typeof(series_multi) == NetCDFTimeSeries
+
+
 end
 
 function test_netcdf_writer()
