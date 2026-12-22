@@ -56,10 +56,6 @@ function _validate_nc_keys(nc::Union{NCDataset, MFDataset}, quantity::String)
     if !haskey(nc, "station_id") && !haskey(nc, "station_name")
         error("Missing required key for station names in NetCDF file. Expected 'station_id' or 'station_name'.")
     end
-    
-    if !haskey(standard_names, quantity)
-        @warn "Quantity $(quantity) not found in standard_names dictionary. Writing to NetCDF disabled due to CF-compliance."
-    end
 end
 
 # constructor for NetCDFTimeSeries from filename and quantity
@@ -243,8 +239,13 @@ function write_to_netcdf(
 
     quantity = get_quantity(series)
 
-    if !haskey(standard_names, quantity)
-        error("Quantity $(quantity) not found in standard_names dictionary. Writing to NetCDF disabled due to CF-compliance.")
+    # Quantities without an entry in the naming dictionaries cannot get a CF standard_name
+    # or units. Write the file anyway, without those attributes, and say so.
+    cf_known = haskey(standard_names, quantity)
+    if !cf_known
+        @warn "Quantity $(quantity) not found in the standard_names dictionary: the NetCDF " *
+              "file $(output_filename) is written without standard_name and units and is " *
+              "therefore not CF compliant."
     end
 
     ds = NCDataset(output_filename, "c",
@@ -289,16 +290,17 @@ function write_to_netcdf(
             "units"=>units_dict["station_y_coordinate"]
         )
     )
-    defVar(ds, quantity, Float32.(get_values(series)), ("station", "time"),
-        attrib=Dict(
-            "standard_name"=>standard_names[quantity],
-            "long_name"=>long_names[quantity],
-            "units"=>units_dict[quantity],
-            "coordinates"=>"station_x_coordinate station_y_coordinate station_name",
-            "_FillValue"=>-999.0f0,
-            "missing_value"=>NaN
-        )
+    value_attrib = Dict{String,Any}(
+        "long_name"=>get(long_names, quantity, quantity),
+        "coordinates"=>"station_x_coordinate station_y_coordinate station_name",
+        "_FillValue"=>-999.0f0,
+        "missing_value"=>NaN
     )
+    if cf_known
+        value_attrib["standard_name"] = standard_names[quantity]
+        value_attrib["units"] = units_dict[quantity]
+    end
+    defVar(ds, quantity, Float32.(get_values(series)), ("station", "time"), attrib=value_attrib)
 
     close(ds)
 end

@@ -134,6 +134,30 @@ function test_netcdf_writer()
     @test read_quantity == quantity
     read_values = get_values(read_series)
     @test size(read_values) == (length(read_stations), length(times)) # 3 locations,
+
+    # a quantity that is not in the CF naming dictionaries is written with a warning
+    series_other = TimeSeries(values, times, names, longitudes, latitudes,
+                              "waterlevel_residual", source)
+    other_filename = joinpath(temp_dir, "test_output_other_quantity.nc")
+    @test_logs (:warn, r"not CF compliant") write_to_netcdf(series_other, other_filename)
+    read_other = NetCDFTimeSeries(other_filename, "waterlevel_residual")
+    @test get_quantity(read_other) == "waterlevel_residual"
+    @test get_values(read_other) ≈ Float32.(values)
+    @test get_names(read_other) == names
+    NCDatasets = MultiTimeSeries.NCDatasets
+    NCDatasets.NCDataset(other_filename) do ds
+        attrs = ds["waterlevel_residual"].attrib
+        @test !haskey(attrs, "standard_name")
+        @test !haskey(attrs, "units")
+        @test attrs["long_name"] == "waterlevel_residual"
+    end
+    # a known quantity still gets its CF attributes and writes without a warning
+    NCDatasets.NCDataset(output_filename) do ds
+        @test ds["waterlevel"].attrib["standard_name"] == "sea_surface_height"
+        @test ds["waterlevel"].attrib["units"] == "m"
+    end
+    # an existing file is still never overwritten
+    @test_throws ErrorException write_to_netcdf(series_other, other_filename)
 end
 
 # run the test
